@@ -51,11 +51,16 @@ backups/
 # Certbot runtime
 certbot/
 
-# Reports (generated scan output)
+# Reports (generated scan output — contains cloud account IDs, ARNs, resource names)
 reports/hipaa/*.json
 reports/soc2/*.json
 reports/gdpr/*.json
+reports/*/compliance/
 reports/*.log
+
+# Security scan runtime data
+security/inferno/data/
+security/inferno/onc-certification-g10-test-kit/
 
 # ============================================
 # OS / IDE

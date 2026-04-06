@@ -4,9 +4,12 @@
 
 set -euo pipefail
 
-REPO="D:/rag-production-stack/backups"
-PASSWORD_FILE="D:/rag-production-stack/configs/.restic-password"
-LOG_FILE="D:/rag-production-stack/reports/backup-$(date +%Y%m%d-%H%M%S).log"
+SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
+PROJECT_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
+
+REPO="$PROJECT_ROOT/backups"
+PASSWORD_FILE="$PROJECT_ROOT/configs/.restic-password"
+LOG_FILE="$PROJECT_ROOT/reports/backup-$(date +%Y%m%d-%H%M%S).log"
 
 echo "=== RAGSetup Backup Started: $(date) ===" | tee "$LOG_FILE"
 
@@ -25,7 +28,7 @@ fi
 # Backup configs
 echo "Backing up configs..." | tee -a "$LOG_FILE"
 restic -r "$REPO" --password-file "$PASSWORD_FILE" backup \
-    "D:/rag-production-stack/configs/" \
+    "$PROJECT_ROOT/configs/" \
     --exclude="*.sqlite3" \
     --tag "configs" \
     2>&1 | tee -a "$LOG_FILE"
@@ -33,14 +36,14 @@ restic -r "$REPO" --password-file "$PASSWORD_FILE" backup \
 # Backup LightRAG data
 echo "Backing up LightRAG data..." | tee -a "$LOG_FILE"
 restic -r "$REPO" --password-file "$PASSWORD_FILE" backup \
-    "D:/rag-production-stack/lightrag/data/" \
+    "$PROJECT_ROOT/lightrag/data/" \
     --tag "lightrag-data" \
     2>&1 | tee -a "$LOG_FILE"
 
 # Backup Grafana dashboards and provisioning
 echo "Backing up Grafana..." | tee -a "$LOG_FILE"
 restic -r "$REPO" --password-file "$PASSWORD_FILE" backup \
-    "D:/rag-production-stack/monitoring/grafana/" \
+    "$PROJECT_ROOT/monitoring/grafana/" \
     --exclude="*.db" \
     --tag "grafana" \
     2>&1 | tee -a "$LOG_FILE"

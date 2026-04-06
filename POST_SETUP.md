@@ -16,10 +16,21 @@ Go to Docker Desktop > Settings > Resources > Advanced
 - CPUs: 4 (recommended)
 - Swap: 1 GB
 
-### 3. Change Grafana Admin Password
-Edit `configs/.env` and replace `CHANGE_ME_TO_A_STRONG_PASSWORD` with a real password:
-```
-GRAFANA_ADMIN_PASSWORD=your-actual-strong-password-here
+### 3. Configure `configs/.env`
+Edit `configs/.env` and set all required variables:
+```env
+GEMINI_API_KEY=<your-gemini-key>
+GRAFANA_ADMIN_PASSWORD=<strong-password>
+
+# Required for scanning services (--profile scan)
+DEV_PATH=/path/to/your/dev/directory
+TERRAFORM_PROD_PATH=/path/to/terraform/prod/env
+AWS_CONFIG_DIR=/path/to/.aws
+GCP_KEY_PATH=/path/to/gcp-service-account.json
+AZURE_CLIENT_ID=<your-client-id>
+AZURE_CLIENT_SECRET=<your-client-secret>
+AZURE_TENANT_ID=<your-tenant-id>
+AZURE_SUBSCRIPTION_ID=<your-subscription-id>
 ```
 
 ## After First Start
@@ -30,15 +41,14 @@ GRAFANA_ADMIN_PASSWORD=your-actual-strong-password-here
 3. It will force you to change the password on first login
 4. Set a strong password
 
-### 5. Rotate Leaked API Keys
-- **Anthropic API key** (was visible in .env, now removed): Go to https://console.anthropic.com and rotate it
+### 5. Rotate API Keys (if needed)
 - **Gemini API key**: If `configs/.env` was ever committed to git, rotate it at https://console.cloud.google.com
 
 ## Running the Stack
 
 ### Start all services:
 ```bash
-cd D:/rag-production-stack/configs
+cd configs
 docker compose up -d
 ```
 
@@ -62,13 +72,13 @@ docker compose --profile certbot up certbot
 ### 6. Set Up Daily Backup
 Create a Windows Task Scheduler task:
 - Program: `bash`
-- Arguments: `D:/rag-production-stack/scripts/backup.sh`
+- Arguments: `scripts/backup.sh` (use full path to your clone)
 - Schedule: Daily at 2:00 AM
 - Run whether user is logged on or not
 
 ### 7. Verify Backups Monthly
 ```bash
-bash D:/rag-production-stack/scripts/verify-backup.sh
+bash scripts/verify-backup.sh
 ```
 
 ## Access URLs (After Nginx is Running)
@@ -89,7 +99,7 @@ All /lightrag/, /grafana/, /jaeger/, /prometheus/ routes require Authelia 2FA lo
 
 ### Build the image (first time only):
 ```bash
-cd D:/rag-production-stack/configs
+cd configs
 docker compose --profile rag build raganything
 ```
 

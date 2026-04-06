@@ -4,8 +4,11 @@
 
 set -euo pipefail
 
-REPO="D:/rag-production-stack/backups"
-PASSWORD_FILE="D:/rag-production-stack/configs/.restic-password"
+SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
+PROJECT_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
+
+REPO="$PROJECT_ROOT/backups"
+PASSWORD_FILE="$PROJECT_ROOT/configs/.restic-password"
 RESTORE_DIR="/tmp/ragsetup-restore-test"
 
 echo "=== RAGSetup Backup Verification: $(date) ==="

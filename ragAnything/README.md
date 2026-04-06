@@ -6,7 +6,7 @@ Processes PDFs, Office docs, images, tables, equations through RAG-Anything (bui
 
 ```bash
 # Build the image first (one time)
-cd D:/rag-production-stack/configs
+cd configs
 docker compose --profile rag build raganything
 
 # Process a single document
