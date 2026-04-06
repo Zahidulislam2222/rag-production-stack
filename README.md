@@ -1,132 +1,112 @@
-# rag-production-stack
+<div align="center">
 
-Production-hardened RAG infrastructure with enterprise observability, zero-trust authentication, and compliance scanning.
+# RAG Production Stack
 
-Built on [LightRAG](https://github.com/HKUDS/LightRAG) + [RAG-Anything](https://github.com/HKUDS/RAG-Anything) with Gemini 2.5 Flash.
+**Production-hardened RAG infrastructure with enterprise observability, zero-trust security, and compliance scanning.**
+
+[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg?style=for-the-badge)](LICENSE)
+[![Docker](https://img.shields.io/badge/Docker-Compose-2496ED?style=for-the-badge&logo=docker&logoColor=white)](configs/docker-compose.yml)
+[![Security](https://img.shields.io/badge/Security-Zero_Trust-6C3483?style=for-the-badge&logo=shield&logoColor=white)](#security)
+[![Observability](https://img.shields.io/badge/Observability-Full_Stack-E67E22?style=for-the-badge&logo=grafana&logoColor=white)](#observability)
+
+[Architecture](#architecture) &bull; [Quick Start](#quick-start) &bull; [Security](#security) &bull; [Observability](#observability) &bull; [Compliance](#compliance)
+
+---
+
+</div>
+
+## Why This Exists
+
+Most RAG tutorials stop at "it works on localhost." This stack is what comes after — the infrastructure you need when uptime, security, and auditability actually matter.
+
+- **Zero-trust by default** — every request is authenticated via 2FA before it touches the RAG engine
+- **Full observability** — metrics, logs, and distributed traces from a single pane of glass
+- **Compliance-ready** — HIPAA, SOC 2, and GDPR scanning built into the workflow
+- **Resource-conscious** — runs on a single machine with 8GB RAM
+
+<br>
 
 ## Architecture
 
 ```
-                    ┌──────────────────────────────────────────────────┐
-                    │                  Internet                        │
-                    └────────────────────┬─────────────────────────────┘
-                                        │ :80 / :443
-                    ┌───────────────────┐│
-                    │   Nginx           ││  TLS termination
-                    │   Rate limiting   ├┘  Security headers
-                    │   Forward-auth    │   HSTS, CSP, X-Frame
-                    └──┬────┬────┬────┬─┘
-                       │    │    │    │
-            ┌──────────┘    │    │    └──────────┐
-            ▼               ▼    ▼               ▼
-     ┌──────────┐   ┌──────────┐ ┌──────────┐ ┌──────────┐
-     │ Authelia  │   │ LightRAG │ │ Grafana  │ │  Jaeger  │
-     │   2FA     │   │  + RAG-  │ │Dashboard │ │ Tracing  │
-     │  TOTP     │   │ Anything │ │          │ │  OTEL    │
-     └──────────┘   └────┬─────┘ └────┬─────┘ └──────────┘
-                         │            │
-                    ┌────┴────┐  ┌────┴────────────────────┐
-                    │ Gemini  │  │ Prometheus │ Loki        │
-                    │2.5 Flash│  │ AlertMgr   │ 31d retain  │
-                    └─────────┘  └────────────┴─────────────┘
+                         Internet
+                            │
+                       :80 / :443
+                  ┌─────────┴─────────┐
+                  │      Nginx        │
+                  │  TLS termination  │
+                  │  Rate limiting    │
+                  │  Security headers │
+                  └──┬────┬────┬───┬──┘
+                     │    │    │   │
+          ┌──────────┘    │    │   └───────────┐
+          ▼               ▼    ▼               ▼
+   ┌───────────┐   ┌──────────┐ ┌──────────┐ ┌──────────┐
+   │ Authelia   │   │ LightRAG │ │ Grafana  │ │  Jaeger  │
+   │ 2FA/TOTP   │   │ + RAG-   │ │Dashboard │ │ Tracing  │
+   │ WebAuthn   │   │ Anything │ │          │ │  OTEL    │
+   └───────────┘   └────┬─────┘ └────┬─────┘ └──────────┘
+                        │            │
+                  ┌─────┴─────┐ ┌────┴─────────────────────┐
+                  │    LLM    │ │ Prometheus │ Loki         │
+                  │  Provider │ │ AlertMgr   │ 31d retain   │
+                  └───────────┘ └────────────┴──────────────┘
 ```
+
+> [!NOTE]
+> The LLM provider is fully configurable via environment variables — swap models or providers without touching infrastructure.
+
+<br>
 
 ## Services
 
-| Service | Version | Port | Purpose |
-|---------|---------|------|---------|
-| LightRAG | `1.4.6` | 9621 | Knowledge graph RAG engine |
-| RAG-Anything | `1.2.10` | - | Multimodal document processor (PDF, images, tables, equations) |
-| Nginx | `1.28-alpine` | 80, 443 | Reverse proxy, TLS, rate limiting, forward-auth |
-| Authelia | `4.39.15` | 9091 | Two-factor authentication (TOTP/WebAuthn) |
-| Prometheus | `v2.53.5` | 9090 | Metrics collection (7 scrape targets) |
-| Loki | `3.6.0` | 3100 | Log aggregation (31-day retention, 4MB/s rate limit) |
-| Grafana | `10.2.3` | 3000 | Dashboards, auto-provisioned datasources |
-| Jaeger | `1.53` | 16686 | Distributed tracing via OpenTelemetry |
-| AlertManager | `v0.27.0` | 9093 | Alert routing (service down, high CPU/memory, Loki errors) |
-| SonarQube | `10.8-community` | 9000 | Static code analysis |
-| Checkov | `latest` | - | HIPAA compliance scanning (on-demand) |
-| Trivy | `0.69.3` | - | Container CVE scanning (on-demand) |
-| Certbot | `v3.3.0` | - | SSL certificate auto-renewal (on-demand) |
+| Service | Version | Port | Role |
+|:--------|:--------|:-----|:-----|
+| **LightRAG** | `1.4.6` | 9621 | Knowledge graph RAG engine |
+| **RAG-Anything** | `1.2.10` | — | Multimodal document processor (PDF, images, tables, equations) |
+| **Nginx** | `1.28-alpine` | 80, 443 | Reverse proxy, TLS termination, rate limiting |
+| **Authelia** | `4.39.15` | 9091 | Two-factor authentication (TOTP / WebAuthn) |
+| **Prometheus** | `v2.53.5` | 9090 | Metrics collection — 7 scrape targets, 15s interval |
+| **Loki** | `3.6.0` | 3100 | Log aggregation — 31-day retention, 4MB/s rate limit |
+| **Grafana** | `10.2.3` | 3000 | Dashboards — auto-provisioned datasources |
+| **Jaeger** | `1.53` | 16686 | Distributed tracing via OpenTelemetry |
+| **AlertManager** | `v0.27.0` | 9093 | Alert routing — downtime, high CPU/memory, errors |
+| **SonarQube** | `10.8-community` | 9000 | Static code analysis |
+| **Checkov** | `latest` | — | HIPAA compliance scanning (on-demand) |
+| **Trivy** | `0.69.3` | — | Container CVE scanning (on-demand) |
+| **Certbot** | `v3.3.0` | — | SSL certificate auto-renewal |
 
-All images pinned to specific versions. No `:latest` on production services.
+> All images pinned to specific versions. No `:latest` on production services.
 
-## Security
+<br>
 
-**Authentication** — Authelia forward-auth on all proxied endpoints. Two-factor (TOTP/WebAuthn) enforced. Unauthenticated requests get 302 to login portal.
-
-**Transport** — TLS 1.2/1.3 only. HSTS with `includeSubDomains; preload`. Strict cipher suite (`HIGH:!aNULL:!MD5`).
-
-**Headers** — `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, `Referrer-Policy: strict-origin-when-cross-origin`, `Permissions-Policy` restricting camera/mic/geo.
-
-**Rate Limiting** — 10 req/s per IP, burst of 20, `nodelay`.
-
-**Container Hardening** — Nginx runs with `read_only` root filesystem (tmpfs for `/tmp`, `/var/cache/nginx`, `/run`), `no-new-privileges`, `cap_drop: ALL` + only `NET_BIND_SERVICE`, `CHOWN`, `SETGID`, `SETUID`.
-
-**Network Isolation** — Three Docker networks:
-- `frontend` (bridge) — Nginx, Authelia
-- `backend` (internal) — LightRAG, Authelia, Nginx
-- `monitoring` (internal) — Prometheus, Loki, Grafana, Jaeger, SonarQube, AlertManager
-
-**Secrets** — All secrets externalized. No credentials in version control. Example templates provided for configuration.
-
-## Observability
-
-**Metrics** — Prometheus scrapes 7 targets: LightRAG, Nginx (`stub_status`), Grafana, Jaeger, Loki, SonarQube, self. 15s scrape interval.
-
-**Logs** — Loki Docker log driver on all services (non-blocking mode, `loki-retries: 2`, `loki-max-backoff: 800ms`). Loki and Nginx use `json-file` driver with rotation (`10m` max, 3 files) to avoid circular dependency.
-
-**Traces** — LightRAG instrumented with `OTEL_EXPORTER_OTLP_ENDPOINT` pointing to Jaeger gRPC (`:4317`).
-
-**Alerts** — AlertManager with rules for: container down (1m), high memory (>400MB, 5m), high CPU (>80%, 5m), Prometheus target missing (5m), Loki 5xx errors.
-
-**Dashboards** — Grafana auto-provisioned with Prometheus, Loki, and Jaeger datasources. Includes a Docker Services Overview dashboard (targets status, memory, CPU, scrape duration).
-
-## Resource Allocation
-
-Calibrated for an 8GB RAM host (~4.3GB container budget):
-
-| Service | Memory | CPU |
-|---------|--------|-----|
-| SonarQube | 1536M | 2.0 |
-| LightRAG | 1024M | 2.0 |
-| RAG-Anything | 1024M | 2.0 (on-demand) |
-| Prometheus | 384M | 1.0 |
-| Grafana | 384M | 1.0 |
-| Loki | 384M | 1.0 |
-| Jaeger | 256M | 1.0 |
-| Nginx | 128M | 0.5 |
-| Authelia | 128M | 0.5 |
-| AlertManager | 128M | 0.5 |
-
-All services have Docker healthchecks with configurable intervals, timeouts, retries, and start periods.
-
-## Getting Started
+## Quick Start
 
 ### Prerequisites
 
-- Docker Desktop 4.0+ (allocate 4.5GB+ memory)
+- Docker Desktop 4.0+ (allocate 4.5GB+ RAM)
 - [Loki Docker driver plugin](https://grafana.com/docs/loki/latest/send-data/docker-driver/)
 - SSL certificates for your domain
-- [Gemini API key](https://aistudio.google.com/apikey)
+- API key for your chosen LLM provider
 
-### Configuration
+### 1. Configure Environment
 
-1. **Environment** — Create `configs/.env`:
+Create `configs/.env` with your provider settings:
 
 ```env
-GEMINI_API_KEY=<your-key>
-LLM_BINDING=gemini
-LLM_MODEL=gemini-2.5-flash
-EMBEDDING_BINDING=gemini
-EMBEDDING_MODEL=gemini-embedding-001
-EMBEDDING_DIM=1536
+LLM_BINDING=<your-provider>
+LLM_MODEL=<your-model>
+LLM_API_KEY=<your-key>
+EMBEDDING_BINDING=<your-provider>
+EMBEDDING_MODEL=<your-embedding-model>
+EMBEDDING_DIM=<dimension>
 GRAFANA_ADMIN_PASSWORD=<your-password>
 ```
 
-2. **Authelia** — Copy and configure from example templates:
+### 2. Set Up Authentication
 
 ```bash
+# Copy example configs
 cp configs/authelia/configuration.yml.example configs/authelia/configuration.yml
 cp configs/authelia/users_database.yml.example configs/authelia/users_database.yml
 
@@ -139,119 +119,161 @@ openssl rand -hex 32  # storage.encryption_key
 docker run --rm authelia/authelia:4.39.15 authelia crypto hash generate argon2
 ```
 
-3. **SSL** — Place certificates in `configs/ssl/`:
-   - `fullchain.pem`
-   - `privkey.pem`
+### 3. Add SSL Certificates
 
-4. **Loki driver** — Install the Docker plugin:
+Place your certificates in `configs/ssl/`:
+- `fullchain.pem`
+- `privkey.pem`
+
+### 4. Install Loki Driver & Deploy
 
 ```bash
 docker plugin install grafana/loki-docker-driver:latest --alias loki --grant-all-permissions
+cd configs && docker compose up -d
 ```
 
-### Deploy
+<br>
+
+## Security
+
+<table>
+<tr><td><strong>Authentication</strong></td><td>Authelia forward-auth on all proxied endpoints. 2FA (TOTP/WebAuthn) enforced. Unauthenticated requests get 302 to login.</td></tr>
+<tr><td><strong>Transport</strong></td><td>TLS 1.2/1.3 only. HSTS with <code>includeSubDomains; preload</code>. Strict cipher suite.</td></tr>
+<tr><td><strong>Headers</strong></td><td><code>X-Frame-Options: DENY</code>, <code>X-Content-Type-Options: nosniff</code>, <code>Referrer-Policy: strict-origin</code>, Permissions-Policy restricting camera/mic/geo.</td></tr>
+<tr><td><strong>Rate Limiting</strong></td><td>10 req/s per IP, burst of 20, <code>nodelay</code>.</td></tr>
+<tr><td><strong>Container Hardening</strong></td><td>Read-only root filesystem, <code>no-new-privileges</code>, <code>cap_drop: ALL</code> with minimal capabilities.</td></tr>
+<tr><td><strong>Network Isolation</strong></td><td>Three Docker networks — <code>frontend</code> (bridge), <code>backend</code> (internal), <code>monitoring</code> (internal). No cross-zone leakage.</td></tr>
+<tr><td><strong>Secrets</strong></td><td>All secrets externalized. No credentials in version control. Example templates provided.</td></tr>
+</table>
+
+<br>
+
+## Observability
+
+| Layer | Tool | What It Does |
+|:------|:-----|:-------------|
+| **Metrics** | Prometheus | Scrapes 7 targets at 15s intervals — RAG engine, proxy, dashboards, tracing, logs, code analysis, self |
+| **Logs** | Loki | Docker log driver on all services (non-blocking, retry-aware). JSON rotation with `10m` max / 3 files |
+| **Traces** | Jaeger | OpenTelemetry-instrumented RAG pipeline — full request lifecycle visibility |
+| **Alerts** | AlertManager | Container down (1m), high memory >400MB (5m), high CPU >80% (5m), target missing (5m), Loki 5xx errors |
+| **Dashboards** | Grafana | Auto-provisioned with Prometheus, Loki, Jaeger datasources. Docker Services Overview included |
+
+<br>
+
+## Compliance
+
+Run scans on-demand — no always-on overhead:
 
 ```bash
-cd configs
-docker compose up -d
-```
-
-### RAG-Anything
-
-```bash
-# Build
-docker compose --profile rag build raganything
-
-# Process documents
-docker compose --profile rag run --rm raganything /app/data/inputs/document.pdf
-docker compose --profile rag run --rm raganything --dir /app/data/inputs/
-
-# Query
-docker compose --profile rag run --rm raganything -q "your question" --mode hybrid
-```
-
-### Security Scans
-
-```bash
-# HIPAA compliance (Terraform)
+# HIPAA compliance scan
 docker compose --profile scan run --rm checkov
 
 # Container CVE scan
 docker compose --profile scan run --rm trivy
 ```
 
-### Backup
+Reports are generated to `reports/hipaa/`, `reports/soc2/`, and `reports/gdpr/`.
+
+<br>
+
+## Resource Allocation
+
+Calibrated for 8GB RAM hosts (~4.3GB container budget):
+
+| Service | Memory | CPU |
+|:--------|:-------|:----|
+| SonarQube | 1536M | 2.0 |
+| LightRAG | 1024M | 2.0 |
+| RAG-Anything | 1024M | 2.0 (on-demand) |
+| Prometheus | 384M | 1.0 |
+| Grafana | 384M | 1.0 |
+| Loki | 384M | 1.0 |
+| Jaeger | 256M | 1.0 |
+| Nginx | 128M | 0.5 |
+| Authelia | 128M | 0.5 |
+| AlertManager | 128M | 0.5 |
+
+All services include Docker healthchecks with configurable intervals, timeouts, retries, and start periods.
+
+<br>
+
+## RAG-Anything Usage
 
 ```bash
-bash scripts/backup.sh           # Run backup
-bash scripts/verify-backup.sh    # Verify integrity + test restore
+# Build the processor
+docker compose --profile rag build raganything
+
+# Process a single document
+docker compose --profile rag run --rm raganything /app/data/inputs/document.pdf
+
+# Process a directory
+docker compose --profile rag run --rm raganything --dir /app/data/inputs/
+
+# Query your knowledge base
+docker compose --profile rag run --rm raganything -q "your question" --mode hybrid
 ```
+
+<br>
+
+## Backup & Recovery
+
+```bash
+bash scripts/backup.sh           # Encrypted incremental backup (Restic)
+bash scripts/verify-backup.sh    # Integrity verification + test restore
+```
+
+<br>
 
 ## Project Structure
 
 ```
 rag-production-stack/
 ├── configs/
-│   ├── docker-compose.yml
-│   ├── nginx/
-│   │   └── default.conf
-│   └── authelia/
-│       ├── configuration.yml.example
-│       └── users_database.yml.example
+│   ├── docker-compose.yml          # Service orchestration
+│   ├── nginx/default.conf          # Reverse proxy + security headers
+│   └── authelia/                   # 2FA configuration templates
 ├── monitoring/
-│   ├── prometheus/
-│   │   ├── prometheus.yml
-│   │   └── alert.rules
-│   ├── loki/
-│   │   └── loki-config.yml
-│   ├── alertmanager/
-│   │   └── alertmanager.yml
-│   └── grafana/
-│       └── provisioning/
-│           ├── datasources/
-│           │   └── datasources.yml
-│           └── dashboards/
-│               ├── dashboards.yml
-│               └── docker-monitoring.json
-├── ragAnything/
-│   ├── Dockerfile
-│   ├── requirements.txt
-│   ├── config.py
-│   └── process.py
-├── scripts/
-│   ├── backup.sh
-│   └── verify-backup.sh
-└── reports/
+│   ├── prometheus/                 # Metrics + alert rules
+│   ├── loki/                       # Log aggregation config
+│   ├── alertmanager/               # Alert routing
+│   └── grafana/provisioning/       # Datasources + dashboards
+├── ragAnything/                    # Multimodal document processor
+├── scripts/                        # Backup + verification
+└── reports/                        # Compliance scan output
     ├── hipaa/
     ├── soc2/
     └── gdpr/
 ```
 
+<br>
+
 ## Network Topology
 
 ```
-┌─────────────────────────────────────────────────────────────┐
-│  frontend                                                    │
-│  ┌─────────┐  ┌──────────┐                                  │
-│  │  Nginx  │──│ Authelia  │                                  │
-│  └────┬────┘  └────┬─────┘                                  │
-├───────┼─────────────┼───────────────────────────────────────┤
-│  backend (internal — no external access)                     │
-│  ┌──────────┐  ┌────┴─────┐  ┌──────────────┐              │
-│  │ LightRAG │  │ Authelia  │  │ RAG-Anything │              │
-│  └──────────┘  └──────────┘  └──────────────┘              │
-├─────────────────────────────────────────────────────────────┤
-│  monitoring (internal — no external access)                  │
-│  ┌──────────┐ ┌──────┐ ┌──────┐ ┌───────┐ ┌─────────────┐ │
-│  │Prometheus│ │ Loki │ │Jaeger│ │Grafana│ │  SonarQube  │ │
-│  │+AlertMgr │ │      │ │      │ │       │ │             │ │
-│  └──────────┘ └──────┘ └──────┘ └───────┘ └─────────────┘ │
-└─────────────────────────────────────────────────────────────┘
+┌────────────────────────────────────────────────────────────┐
+│  frontend (bridge)                                          │
+│  ┌─────────┐  ┌──────────┐                                 │
+│  │  Nginx   │──│ Authelia  │                                │
+│  └────┬─────┘  └────┬─────┘                                │
+├───────┼──────────────┼─────────────────────────────────────┤
+│  backend (internal)                                         │
+│  ┌──────────┐  ┌──────────┐  ┌──────────────┐             │
+│  │ LightRAG │  │ Authelia  │  │ RAG-Anything │             │
+│  └──────────┘  └──────────┘  └──────────────┘             │
+├────────────────────────────────────────────────────────────┤
+│  monitoring (internal)                                      │
+│  ┌──────────┐ ┌──────┐ ┌──────┐ ┌───────┐ ┌────────────┐ │
+│  │Prometheus│ │ Loki │ │Jaeger│ │Grafana│ │ SonarQube  │ │
+│  │+AlertMgr │ │      │ │      │ │       │ │            │ │
+│  └──────────┘ └──────┘ └──────┘ └───────┘ └────────────┘ │
+└────────────────────────────────────────────────────────────┘
 ```
+
+<br>
 
 ## License
 
-MIT
+[MIT](LICENSE)
 
 ## Author
 

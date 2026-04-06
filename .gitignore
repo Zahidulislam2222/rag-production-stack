@@ -73,3 +73,12 @@ Desktop.ini
 *~
 .vscode/
 .idea/
+
+# External reports / documents
+*.docx
+*.doc
+*.xlsx
+*.xls
+*.pptx
+*.ppt
+*.pdf
