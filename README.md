@@ -30,27 +30,27 @@ Most RAG tutorials stop at "it works on localhost." This stack is what comes aft
 
 ```
                          Internet
-                            │
+                            |
                        :80 / :443
-                  ┌─────────┴─────────┐
-                  │      Nginx        │
-                  │  TLS termination  │
-                  │  Rate limiting    │
-                  │  Security headers │
-                  └──┬────┬────┬───┬──┘
-                     │    │    │   │
-          ┌──────────┘    │    │   └───────────┐
-          ▼               ▼    ▼               ▼
-   ┌───────────┐   ┌──────────┐ ┌──────────┐ ┌──────────┐
-   │ Authelia   │   │ LightRAG │ │ Grafana  │ │  Jaeger  │
-   │ 2FA/TOTP   │   │ + RAG-   │ │Dashboard │ │ Tracing  │
-   │ WebAuthn   │   │ Anything │ │          │ │  OTEL    │
-   └───────────┘   └────┬─────┘ └────┬─────┘ └──────────┘
-                        │            │
-                  ┌─────┴─────┐ ┌────┴─────────────────────┐
-                  │    LLM    │ │ Prometheus │ Loki         │
-                  │  Provider │ │ AlertMgr   │ 31d retain   │
-                  └───────────┘ └────────────┴──────────────┘
+                  +---------+---------+
+                  |      Nginx        |
+                  |  TLS termination  |
+                  |  Rate limiting    |
+                  |  Security headers |
+                  +--+----+----+---+--+
+                     |    |    |   |
+          +----------+    |    |   +-----------+
+          v               v    v               v
+   +-----------+   +----------+ +----------+ +----------+
+   | Authelia   |   | LightRAG | | Grafana  | |  Jaeger  |
+   | 2FA/TOTP   |   | + RAG-   | |Dashboard | | Tracing  |
+   | WebAuthn   |   | Anything | |          | |  OTEL    |
+   +-----------+   +----+-----+ +----+-----+ +----------+
+                        |            |
+                  +-----+-----+ +----+---------------------+
+                  |    LLM    | | Prometheus | Loki         |
+                  |  Provider | | AlertMgr   | 31d retain   |
+                  +-----------+ +------------+--------------+
 ```
 
 > [!NOTE]
@@ -60,23 +60,35 @@ Most RAG tutorials stop at "it works on localhost." This stack is what comes aft
 
 ## Services
 
-| Service | Version | Port | Role |
-|:--------|:--------|:-----|:-----|
-| **LightRAG** | `1.4.6` | 9621 | Knowledge graph RAG engine |
-| **RAG-Anything** | `1.2.10` | — | Multimodal document processor (PDF, images, tables, equations) |
-| **Nginx** | `1.28-alpine` | 80, 443 | Reverse proxy, TLS termination, rate limiting |
-| **Authelia** | `4.39.15` | 9091 | Two-factor authentication (TOTP / WebAuthn) |
-| **Prometheus** | `v2.53.5` | 9090 | Metrics collection — 7 scrape targets, 15s interval |
-| **Loki** | `3.6.0` | 3100 | Log aggregation — 31-day retention, 4MB/s rate limit |
-| **Grafana** | `10.2.3` | 3000 | Dashboards — auto-provisioned datasources |
-| **Jaeger** | `1.53` | 16686 | Distributed tracing via OpenTelemetry |
-| **AlertManager** | `v0.27.0` | 9093 | Alert routing — downtime, high CPU/memory, errors |
-| **SonarQube** | `10.8-community` | 9000 | Static code analysis |
-| **Checkov** | `latest` | — | HIPAA compliance scanning (on-demand) |
-| **Trivy** | `0.69.3` | — | Container CVE scanning (on-demand) |
-| **Certbot** | `v3.3.0` | — | SSL certificate auto-renewal |
+### Core Services (always running)
 
-> All images pinned to specific versions. No `:latest` on production services.
+| Service | Image | Port | Role |
+|:--------|:------|:-----|:-----|
+| **LightRAG** | `ghcr.io/hkuds/lightrag:1.4.6` | 9621 | Knowledge graph RAG engine |
+| **Nginx** | `nginx:1.28-alpine` | 80, 443 | Reverse proxy, TLS termination, rate limiting |
+| **Authelia** | `authelia/authelia:4.39.15` | 9091 | Two-factor authentication (TOTP / WebAuthn) |
+| **Prometheus** | `prom/prometheus:v2.53.5` | 9090 | Metrics collection — 7 scrape targets, 15s interval |
+| **Loki** | `grafana/loki:3.6.0` | 3100 | Log aggregation — 31-day retention, 4MB/s rate limit |
+| **Grafana** | `grafana/grafana:10.2.3` | 3000 | Dashboards — auto-provisioned datasources |
+| **Jaeger** | `jaegertracing/all-in-one:1.53` | 16686 | Distributed tracing via OpenTelemetry |
+| **AlertManager** | `prom/alertmanager:v0.27.0` | 9093 | Alert routing — downtime, high CPU/memory, errors |
+| **SonarQube** | `sonarqube:10.8-community` | 9000 | Static code analysis |
+
+### On-Demand Services (profile-activated)
+
+| Service | Image | Profile | Role |
+|:--------|:------|:--------|:-----|
+| **RAG-Anything** | Built from Dockerfile | `rag` | Multimodal document processor (PDF, images, tables) |
+| **Checkov** | `bridgecrew/checkov:latest` | `scan` | Infrastructure-as-code compliance scanning |
+| **Trivy** | `aquasec/trivy:0.69.3` | `scan` | Container CVE scanning |
+| **Prowler** | `prowlercloud/prowler:latest` | `scan` | AWS/GCP/Azure cloud security scanning |
+| **OWASP ZAP** | `ghcr.io/zaproxy/zaproxy:stable` | `scan` | Dynamic application security testing |
+| **HAPI FHIR** | `hapiproject/hapi:latest` | `scan` | FHIR server for healthcare interop testing |
+| **Inferno** | Built from Dockerfile | `scan` | ONC Certification (g)(10) FHIR test kit |
+| **Healthcare Scanner** | Built from Dockerfile | `scan` | Custom healthcare compliance scanner |
+| **Certbot** | `certbot/certbot:v3.3.0` | `certbot` | SSL certificate auto-renewal |
+
+> Core service images are pinned to specific versions. On-demand scanning tools use `:latest` or `:stable` tags since they run ephemerally and should pull current rule sets.
 
 <br>
 
@@ -139,7 +151,7 @@ cd configs && docker compose up -d
 <table>
 <tr><td><strong>Authentication</strong></td><td>Authelia forward-auth on all proxied endpoints. 2FA (TOTP/WebAuthn) enforced. Unauthenticated requests get 302 to login.</td></tr>
 <tr><td><strong>Transport</strong></td><td>TLS 1.2/1.3 only. HSTS with <code>includeSubDomains; preload</code>. Strict cipher suite.</td></tr>
-<tr><td><strong>Headers</strong></td><td><code>X-Frame-Options: DENY</code>, <code>X-Content-Type-Options: nosniff</code>, <code>Referrer-Policy: strict-origin</code>, Permissions-Policy restricting camera/mic/geo.</td></tr>
+<tr><td><strong>Headers</strong></td><td><code>X-Frame-Options: DENY</code>, <code>X-Content-Type-Options: nosniff</code>, <code>Referrer-Policy: strict-origin-when-cross-origin</code>, Permissions-Policy restricting camera/mic/geo.</td></tr>
 <tr><td><strong>Rate Limiting</strong></td><td>10 req/s per IP, burst of 20, <code>nodelay</code>.</td></tr>
 <tr><td><strong>Container Hardening</strong></td><td>Read-only root filesystem, <code>no-new-privileges</code>, <code>cap_drop: ALL</code> with minimal capabilities.</td></tr>
 <tr><td><strong>Network Isolation</strong></td><td>Three Docker networks — <code>frontend</code> (bridge), <code>backend</code> (internal), <code>monitoring</code> (internal). No cross-zone leakage.</td></tr>
@@ -165,11 +177,22 @@ cd configs && docker compose up -d
 Run scans on-demand — no always-on overhead:
 
 ```bash
-# HIPAA compliance scan
+# Infrastructure compliance scan
 docker compose --profile scan run --rm checkov
 
 # Container CVE scan
 docker compose --profile scan run --rm trivy
+
+# Cloud security audit (AWS/GCP/Azure)
+docker compose --profile scan run --rm prowler
+docker compose --profile scan run --rm prowler-gcp
+docker compose --profile scan run --rm prowler-azure
+
+# DAST scan
+docker compose --profile scan run --rm owasp-zap
+
+# ONC (g)(10) FHIR certification testing
+docker compose --profile scan up inferno
 ```
 
 Reports are generated to `reports/hipaa/`, `reports/soc2/`, and `reports/gdpr/`.
@@ -229,16 +252,27 @@ bash scripts/verify-backup.sh    # Integrity verification + test restore
 ```
 rag-production-stack/
 ├── configs/
-│   ├── docker-compose.yml          # Service orchestration
+│   ├── docker-compose.yml          # Service orchestration (23 services)
+│   ├── .env                        # Environment variables (not in repo)
 │   ├── nginx/default.conf          # Reverse proxy + security headers
-│   └── authelia/                   # 2FA configuration templates
+│   ├── authelia/                   # 2FA config + example templates
+│   └── ssl/                        # TLS certificates (not in repo)
 ├── monitoring/
-│   ├── prometheus/                 # Metrics + alert rules
+│   ├── prometheus/                 # Metrics + alert rules (5 alerts)
 │   ├── loki/                       # Log aggregation config
 │   ├── alertmanager/               # Alert routing
 │   └── grafana/provisioning/       # Datasources + dashboards
+├── security/
+│   ├── checkov/                    # IaC compliance rules
+│   ├── healthcare-scanner/         # Custom healthcare compliance scanner
+│   ├── inferno/                    # ONC G10 FHIR certification test kit
+│   ├── openscap/                   # OpenSCAP config
+│   └── owasp/                      # OWASP ZAP config
 ├── ragAnything/                    # Multimodal document processor
+├── lightrag/                       # LightRAG data + uploads
 ├── scripts/                        # Backup + verification
+├── backups/                        # Restic backup repository
+├── certbot/                        # SSL renewal + ACME challenges
 └── reports/                        # Compliance scan output
     ├── hipaa/
     ├── soc2/
@@ -250,23 +284,23 @@ rag-production-stack/
 ## Network Topology
 
 ```
-┌────────────────────────────────────────────────────────────┐
-│  frontend (bridge)                                          │
-│  ┌─────────┐  ┌──────────┐                                 │
-│  │  Nginx   │──│ Authelia  │                                │
-│  └────┬─────┘  └────┬─────┘                                │
-├───────┼──────────────┼─────────────────────────────────────┤
-│  backend (internal)                                         │
-│  ┌──────────┐  ┌──────────┐  ┌──────────────┐             │
-│  │ LightRAG │  │ Authelia  │  │ RAG-Anything │             │
-│  └──────────┘  └──────────┘  └──────────────┘             │
-├────────────────────────────────────────────────────────────┤
-│  monitoring (internal)                                      │
-│  ┌──────────┐ ┌──────┐ ┌──────┐ ┌───────┐ ┌────────────┐ │
-│  │Prometheus│ │ Loki │ │Jaeger│ │Grafana│ │ SonarQube  │ │
-│  │+AlertMgr │ │      │ │      │ │       │ │            │ │
-│  └──────────┘ └──────┘ └──────┘ └───────┘ └────────────┘ │
-└────────────────────────────────────────────────────────────┘
++------------------------------------------------------------+
+|  frontend (bridge)                                          |
+|  +---------+  +----------+                                  |
+|  |  Nginx   |--|  Authelia |                                |
+|  +----+-----+  +----+-----+                                |
++-------+--------------+-------------------------------------+
+|  backend (internal)                                         |
+|  +----------+  +----------+  +--------------+              |
+|  | LightRAG |  | Authelia  |  | RAG-Anything |             |
+|  +----------+  +----------+  +--------------+              |
++------------------------------------------------------------+
+|  monitoring (internal)                                      |
+|  +----------+ +------+ +------+ +-------+ +------------+  |
+|  |Prometheus| | Loki | |Jaeger| |Grafana| | SonarQube  |  |
+|  |+AlertMgr | |      | |      | |       | |            |  |
+|  +----------+ +------+ +------+ +-------+ +------------+  |
++------------------------------------------------------------+
 ```
 
 <br>
