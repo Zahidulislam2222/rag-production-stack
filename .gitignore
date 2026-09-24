@@ -82,3 +82,36 @@ Desktop.ini
 *.pptx
 *.ppt
 *.pdf
+
+# Private project dossier (Rule 11) — never commit
+PROJECT-DOSSIER.md
+
+# Private recovery, memory, local publications, and manual validation
+CREDENTIALS.md
+memory/
+my-project-view/
+local-tests/
+.env
+.env.*
+**/.env
+**/.env.*
+!**/.env.example
+*.pem
+*.key
+*.p12
+*.pfx
+credentials/
+.credentials/
+licenses/generated/
+__pycache__/
+*.pyc
+.venv/
+.pytest_cache/
+
+# Additional Grafana runtime directories
+monitoring/grafana/pdf/
+monitoring/grafana/unified-search/
+
+# Reports may contain private source, identifiers, and assessment findings
+reports/**
+!reports/README.md
